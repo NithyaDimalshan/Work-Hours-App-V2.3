@@ -2179,28 +2179,32 @@ async function registerBiometric() {
 
     const challenge = crypto.getRandomValues(new Uint8Array(32));
     const userId = crypto.getRandomValues(new Uint8Array(16));
+    const rpId = window.location.hostname;
 
-    const credential = await navigator.credentials.create({
-      publicKey: {
-        challenge,
-        rp: { name: "AttendPro" },
-        user: {
-          id: userId,
-          name: data.settings.username || DEFAULT_USERNAME,
-          displayName: data.settings.username || DEFAULT_USERNAME
-        },
-        pubKeyCredParams: [
-          { type: "public-key", alg: -7 },
-          { type: "public-key", alg: -257 }
-        ],
-        authenticatorSelection: {
-          authenticatorAttachment: "platform",
-          userVerification: "required"
-        },
-        timeout: 60000
-      }
-    });
+    const publicKey = {
+      challenge,
+      rp: {
+        name: "AttendPro",
+        ...(rpId && rpId !== "localhost" ? { id: rpId } : {})
+      },
+      user: {
+        id: userId,
+        name: data.settings.username || DEFAULT_USERNAME,
+        displayName: data.settings.username || DEFAULT_USERNAME
+      },
+      pubKeyCredParams: [
+        { type: "public-key", alg: -7 },
+        { type: "public-key", alg: -257 }
+      ],
+      authenticatorSelection: {
+        authenticatorAttachment: "platform",
+        userVerification: "required",
+        residentKey: "preferred"
+      },
+      timeout: 60000
+    };
 
+    const credential = await navigator.credentials.create({ publicKey });
     if (!credential) {
       toast("Biometric registration cancelled.");
       return;
@@ -2232,14 +2236,16 @@ async function unlockWithBiometric() {
 
   try {
     const challenge = crypto.getRandomValues(new Uint8Array(32));
+    const rpId = window.location.hostname;
+
     const assertion = await navigator.credentials.get({
       publicKey: {
         challenge,
+        ...(rpId && rpId !== "localhost" ? { rpId } : {}),
         allowCredentials: [
           {
             type: "public-key",
-            id: base64ToBuffer(data.settings.biometricCredentialId),
-            transports: ["internal"]
+            id: base64ToBuffer(data.settings.biometricCredentialId)
           }
         ],
         userVerification: "required",
@@ -2264,6 +2270,7 @@ async function unlockWithBiometric() {
     }
   } catch (err) {
     console.warn("Biometric unlock cancelled or failed:", err);
+    toast("Face Unlock failed/cancelled. Try password or re-register in Safari.");
   }
   return false;
 }
